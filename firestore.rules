@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validProfile(uid) {
+      return request.resource.data.keys().hasAll([
+            'uid',
+            'email',
+            'displayName',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'uid',
+            'email',
+            'displayName',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.uid == uid
+          && request.resource.data.email is string
+          && request.resource.data.displayName is string
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt is timestamp;
+    }
+
+    function validProgress() {
+      return request.resource.data.keys().hasAll([
+            'displayName',
+            'completedLessonIds',
+            'completedPracticeIds',
+            'bestQuizScore',
+            'bestQuizTotal',
+            'quizAttempts',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'displayName',
+            'completedLessonIds',
+            'completedPracticeIds',
+            'bestQuizScore',
+            'bestQuizTotal',
+            'quizAttempts',
+            'updatedAt'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.completedLessonIds is list
+          && request.resource.data.completedPracticeIds is list
+          && request.resource.data.bestQuizScore is int
+          && request.resource.data.bestQuizScore >= 0
+          && request.resource.data.bestQuizTotal is int
+          && request.resource.data.bestQuizTotal >= request.resource.data.bestQuizScore
+          && request.resource.data.quizAttempts is int
+          && request.resource.data.quizAttempts >= 0
+          && request.resource.data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read: if owns(uid);
+      allow create: if owns(uid) && validProfile(uid);
+      allow update: if owns(uid)
+                    && validProfile(uid)
+                    && request.resource.data.uid == resource.data.uid
+                    && request.resource.data.createdAt == resource.data.createdAt;
+
+      match /progress/{progressId} {
+        allow read: if owns(uid) && progressId == 'learning';
+        allow create, update: if owns(uid)
+                              && progressId == 'learning'
+                              && validProgress();
+      }
+    }
+  }
+}
